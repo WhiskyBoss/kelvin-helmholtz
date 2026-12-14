@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>剪切層不穩定性 Kelvin–Helmholtz Stability</title>
+<style>
+:root{--bg:#0b1220;--panel:#131e33;--panel2:#0f1930;--ink:#e8eefb;--mut:#9db0d0;--acc:#ffb454;--acc2:#4cc9f0;--bad:#ff6b81;--good:#7bf1a8;--line:#26375a}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(1000px 500px at 80% -10%,#1d335f,transparent),var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"PingFang TC","Microsoft JhengHei",sans-serif;line-height:1.55}
+header,main,footer{max-width:1120px;margin:auto;padding:16px}
+h1{font-size:clamp(1.4rem,4vw,2.2rem);margin:.2em 0}.sub{color:var(--mut);margin:.2em 0 1em}
+.grid{display:grid;grid-template-columns:1fr;gap:14px}@media(min-width:860px){.grid{grid-template-columns:1.5fr 1fr}.grid2{grid-template-columns:1fr 1fr}}
+.card{background:linear-gradient(180deg,var(--panel),var(--panel2));border:1px solid var(--line);border-radius:14px;padding:14px;box-shadow:0 8px 24px rgba(0,0,0,.35)}
+canvas{width:100%;height:auto;display:block;background:#08101f;border:1px solid var(--line);border-radius:10px}
+label{display:block;margin:.65em 0 .15em;color:var(--mut);font-size:.92rem}input[type=range]{width:100%;accent-color:var(--acc)}
+.val{color:var(--acc);font-variant-numeric:tabular-nums;font-weight:600}
+button{background:#1d2f52;color:var(--ink);border:1px solid var(--line);border-radius:9px;padding:8px 12px;margin:4px 4px 4px 0;cursor:pointer;font-size:.95rem}
+button:hover,button.on{background:var(--acc);color:#1a1205;border-color:var(--acc)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-top:10px}
+.stat{background:#0a1528;border:1px solid var(--line);border-radius:10px;padding:8px}.stat b{display:block;font-size:1.15rem;color:var(--acc2);font-variant-numeric:tabular-nums}.stat span{color:var(--mut);font-size:.82rem}
+.eq{font-family:Georgia,serif;background:#0a1528;border-left:3px solid var(--acc);padding:8px 12px;border-radius:6px;overflow-x:auto;white-space:nowrap}
+small,footer{color:var(--mut)} .tag{display:inline-block;background:#3a2a10;color:var(--acc);border:1px solid #6b4d16;border-radius:20px;padding:1px 10px;font-size:.8rem}
+</style>
+</head>
+<body>
+<header>
+<h1>🌊 剪切層不穩定性 <span style="color:var(--acc2)">Kelvin–Helmholtz</span></h1>
+<p class="sub">tanh 剪切層 U(y)=tanh(y/a) 的線性穩定性：以打靶法（shooting）解 Rayleigh 方程的複數本徵值問題，求成長率曲線與本徵函數。<span class="tag">教學模型</span></p>
+</header>
+<main>
+<div class="grid">
+<section class="card">
+<h2>流場示意：擾動捲起（roll-up）</h2>
+<canvas id="flow" width="720" height="420" aria-label="剪切層流場"></canvas>
+<div>
+<button id="play">⏸ 暫停</button><button id="reset">↺ 重置擾動</button>
+<span id="presets">
+<button data-k="0.20">長波 k=0.20</button><button data-k="0.44">最不穩定 k≈0.44</button><button data-k="0.80">短波 k=0.80</button><button data-k="1.30">穩定 k=1.30</button>
+</span></div>
+<div class="stats">
+<div class="stat"><b id="s-ci">—</b><span>相速度虛部 c<sub>i</sub></span></div>
+<div class="stat"><b id="s-growth">—</b><span>成長率 k·c<sub>i</sub>（1/時間）</span></div>
+<div class="stat"><b id="s-lambda">—</b><span>波長 λ=2π/k</span></div>
+<div class="stat"><b id="s-state">—</b><span>穩定性判定</span></div>
+</div>
+</section>
+<section class="card">
+<h2>控制</h2>
+<label>波數 k（無因次，1/a） <span class="val" id="v-k"></span></label>
+<input type="range" id="k" min="0.05" max="1.60" step="0.01" value="0.44">
+<label>剪切層厚度 a <span class="val" id="v-a"></span></label>
+<input type="range" id="a" min="0.4" max="2.5" step="0.05" value="1">
+<label>初始擾動振幅 A₀ <span class="val" id="v-amp"></span></label>
+<input type="range" id="amp" min="0.01" max="0.30" step="0.01" value="0.06">
+<label>動畫速度 <span class="val" id="v-speed"></span></label>
+<input type="range" id="speed" min="0.2" max="3" step="0.1" value="1">
+<p class="eq">(U−c)(φ″−k²φ) − U″φ = 0,&nbsp; U=tanh(y/a)</p>
+<p><small>擾動流函數 ψ=Re{φ(y)·e<sup>ik(x−ct)</sup>}。由對稱性 c<sub>r</sub>=0（擾動不傳播、原地成長）；c<sub>i</sub>&gt;0 表示不穩定。打靶法：由 y=−L 以衰減解 φ∼e<sup>ky</sup> 出發以 RK4 積分至 y=+L，以二分法求 c<sub>i</sub> 使 φ′+kφ=0（右側衰減邊界條件）。流場圖的振幅成長後以 tanh 飽和封頂，僅為捲起形態的<b>示意</b>，非非線性模擬。</small></p>
+<p><small>已知結果（Michalke）：tanh 層不穩定帶為 ka&lt;1，最大成長率 k·c<sub>i</sub>≈0.19 出現在 ka≈0.44。本頁數值解應重現此結果，可用下方曲線驗證。</small></p>
+</section>
+</div>
+<div class="grid grid2" style="margin-top:14px">
+<section class="card"><h2>成長率曲線 k·c<sub>i</sub>(k)</h2>
+<canvas id="curve" width="520" height="340" aria-label="成長率曲線"></canvas>
+<small>橘點為目前 k；虛線為中性截止 ka=1。曲線由逐點打靶求解，非擬合公式。</small></section>
+<section class="card"><h2>本徵函數 φ(y) 與基本流 U(y)</h2>
+<canvas id="eigen" width="520" height="340" aria-label="本徵函數"></canvas>
+<small>藍：|φ|（歸一化）；橘：Re φ；灰：U(y)=tanh(y/a)。|φ| 集中於剪切層附近、向兩側指數衰減。</small></section>
+</div>
+<section class="card" style="margin-top:14px"><h2>物理重點</h2>
+<ul>
+<li><b>Rayleigh 判據</b>：無黏平行流不穩定的必要條件是 U″ 在流場中變號（有反曲點）；tanh 層在 y=0 有反曲點。</li>
+<li><b>Fjørtoft 判據</b>（更強）：U″(U−U<sub>s</sub>)&lt;0 於某處，U<sub>s</sub> 為反曲點速度。</li>
+<li>短波（ka&gt;1）被壓力平滑化而穩定；長波成長率隨 k→0 趨近 0，故存在最不穩定波數。</li>
+<li>真實大氣/海洋中，浮力（Richardson 數 Ri&lt;1/4）與黏性會修改此圖像；本頁為無黏、無浮力的<b>教學模型</b>。</li>
+</ul></section>
+</main>
+<footer><p>免責聲明：本網站為非營利教育用途。數值結果為教學模型（無黏線性理論、有限域打靶近似），流場捲起為示意，不代表真實流體預測。</p></footer>
+<script>
+"use strict";
+/* ---------- Core: Rayleigh shooting solver ----------
+   U(y)=tanh(y) (a=1 scaling; general a via k->k*a, growth=k*c_i).
+   ODE: phi'' = [k^2 + U''/(U - i c_i)] phi,  c_r=0 by symmetry.
+   Shoot from y=-L with phi=exp(-kL), phi'=k*phi (decaying as y->-inf),
+   mismatch F(c_i)=Re[phi'(L)+k phi(L)] (imag part vanishes by symmetry).
+   Bisection on c_i in (0,1); no sign change => stable (no unstable mode). */
+var L_DOM=10, N_STEP=1100;
+function shootMismatch(k,ci){
+  var h=2*L_DOM/N_STEP, y=-L_DOM;
+  var pr=Math.exp(-k*L_DOM), pi=0, dr=k*pr, di=0;
+  function deriv(y,pr,pi,dr,di,out){
+    var U=Math.tanh(y), Upp=-2*U*(1-U*U), den=U*U+ci*ci;
+    var qr=k*k+Upp*U/den, qi=Upp*ci/den;
+    out[0]=dr; out[1]=di; out[2]=qr*pr-qi*pi; out[3]=qr*pi+qi*pr;
+  }
+  var a=[0,0,0,0],b=[0,0,0,0],c=[0,0,0,0],e=[0,0,0,0];
+  for(var i=0;i<N_STEP;i++){
+    deriv(y,pr,pi,dr,di,a);
+    deriv(y+h/2,pr+h/2*a[0],pi+h/2*a[1],dr+h/2*a[2],di+h/2*a[3],b);
+    deriv(y+h/2,pr+h/2*b[0],pi+h/2*b[1],dr+h/2*b[2],di+h/2*b[3],c);
+    deriv(y+h,pr+h*c[0],pi+h*c[1],dr+h*c[2],di+h*c[3],e);
+    pr+=h/6*(a[0]+2*b[0]+2*c[0]+e[0]); pi+=h/6*(a[1]+2*b[1]+2*c[1]+e[1]);
+    dr+=h/6*(a[2]+2*b[2]+2*c[2]+e[2]); di+=h/6*(a[3]+2*b[3]+2*c[3]+e[3]);
+    y+=h;
+  }
+  return {re:dr+k*pr, im:di+k*pi, phiRe:pr, phiIm:pi};
+}
+function solveMode(k){ /* returns {ci, growth, unstable} for a=1 */
+  if(!(k>0)) return {ci:0,growth:0,unstable:false};
+  var lo=1e-7, hi=0.999;
+  var flo=shootMismatch(k,lo).re, fhi=shootMismatch(k,hi).re;
+  if(flo===0) return {ci:lo,growth:k*lo,unstable:true};
+  if(flo*fhi>0) return {ci:0,growth:0,unstable:false};
+  for(var i=0;i<48;i++){
+    var mid=(lo+hi)/2, fm=shootMismatch(k,mid).re;
+    if(flo*fm<=0){hi=mid;}else{lo=mid;flo=fm;}
+  }
+  var ci=(lo+hi)/2;
+  return {ci:ci,growth:k*ci,unstable:ci>1e-6};
+}
+function integratePhi(k,ci,y0,y1,pr,pi,dr,di,steps){
+  /* RK4 from y0 to y1 (either direction); returns sampled trajectory */
+  var h=(y1-y0)/steps,y=y0,ys=[y],res=[pr],ims=[pi];
+  function deriv(y,pr,pi,dr,di,out){
+    var U=Math.tanh(y), Upp=-2*U*(1-U*U), den=U*U+ci*ci;
+    var qr=k*k+Upp*U/den, qi=Upp*ci/den;
+    out[0]=dr;out[1]=di;out[2]=qr*pr-qi*pi;out[3]=qr*pi+qi*pr;
+  }
+  var a=[0,0,0,0],b=[0,0,0,0],c=[0,0,0,0],e=[0,0,0,0];
+  for(var i=0;i<steps;i++){
+    deriv(y,pr,pi,dr,di,a);
+    deriv(y+h/2,pr+h/2*a[0],pi+h/2*a[1],dr+h/2*a[2],di+h/2*a[3],b);
+    deriv(y+h/2,pr+h/2*b[0],pi+h/2*b[1],dr+h/2*b[2],di+h/2*b[3],c);
+    deriv(y+h,pr+h*c[0],pi+h*c[1],dr+h*c[2],di+h*c[3],e);
+    pr+=h/6*(a[0]+2*b[0]+2*c[0]+e[0]);pi+=h/6*(a[1]+2*b[1]+2*c[1]+e[1]);
+    dr+=h/6*(a[2]+2*b[2]+2*c[2]+e[2]);di+=h/6*(a[3]+2*b[3]+2*c[3]+e[3]);
+    y+=h;ys.push(y);res.push(pr);ims.push(pi);
+  }
+  return {y:ys,re:res,im:ims,endRe:pr,endIm:pi};
+}
+function eigenfunction(k,ci){
+  /* Two-sided shooting: integrate decaying solution from each boundary to
+     y=0 and match there (avoids growing-mode contamination at far side). */
+  var half=Math.floor(N_STEP/2), start=Math.exp(-k*L_DOM);
+  var left=integratePhi(k,ci,-L_DOM,0,start,0,k*start,0,half);
+  var right=integratePhi(k,ci,L_DOM,0,start,0,-k*start,0,half);
+  /* scale right branch by complex ratio left(0)/right(0) */
+  var den=right.endRe*right.endRe+right.endIm*right.endIm;
+  var sr=den?(left.endRe*right.endRe+left.endIm*right.endIm)/den:0;
+  var si=den?(left.endIm*right.endRe-left.endRe*right.endIm)/den:0;
+  var ys=left.y.slice(),res=left.re.slice(),ims=left.im.slice(),abs=[];
+  for(var i=right.y.length-2;i>=0;i--){
+    ys.push(right.y[i]);
+    res.push(sr*right.re[i]-si*right.im[i]);
+    ims.push(sr*right.im[i]+si*right.re[i]);
+  }
+  var mx=0,j;
+  for(j=0;j<ys.length;j++){abs.push(Math.hypot(res[j],ims[j]));if(abs[j]>mx)mx=abs[j];}
+  if(mx>0)for(j=0;j<ys.length;j++){res[j]/=mx;ims[j]/=mx;abs[j]/=mx;}
+  return {y:ys,re:res,im:ims,abs:abs};
+}
+function growthCurve(kMax,n){
+  n=n||41;kMax=kMax||1.6;var pts=[];
+  for(var i=0;i<n;i++){var k=0.02+(kMax-0.02)*i/(n-1);var m=solveMode(k);pts.push({k:k,ci:m.ci,growth:m.growth});}
+  return pts;
+}
+function baseFlow(y,a){return Math.tanh(y/(a||1));}
+function baseFlowPP(y,a){a=a||1;var U=Math.tanh(y/a);return -2*U*(1-U*U)/(a*a);}
+
+/* ---------- UI ---------- */
+var state={k:0.44,a:1,amp:0.06,speed:1,playing:true,t:0,mode:null,curve:null,eig:null};
+function $(id){return document.getElementById(id);}
+function ctx(id){var c=$(id);if(!c||!c.getContext)return null;try{return c.getContext("2d");}catch(e){return null;}}
+function recompute(){
+  var ka=state.k*state.a, m=solveMode(ka);
+  state.mode={ci:m.ci,growth:state.k*m.ci,unstable:m.unstable,ka:ka};
+  state.eig=eigenfunction(ka,Math.max(m.ci,1e-4));
+  $("v-k").textContent=state.k.toFixed(2)+"（ka="+ka.toFixed(2)+"）";
+  $("v-a").textContent=state.a.toFixed(2);
+  $("v-amp").textContent=state.amp.toFixed(2);
+  $("v-speed").textContent=state.speed.toFixed(1)+"×";
+  $("s-ci").textContent=m.unstable?m.ci.toFixed(3):"0（無不穩定模態）";
+  $("s-growth").textContent=state.mode.growth.toFixed(3);
+  $("s-lambda").textContent=(2*Math.PI/state.k).toFixed(2);
+  $("s-state").textContent=m.unstable?"不穩定 🔥":"穩定 ✓";
+  drawCurve();drawEigen();
+}
+function axes(g,W,H,pad){g.strokeStyle="#26375a";g.lineWidth=1;g.strokeRect(pad,10,W-pad-10,H-pad-10);}
+function drawCurve(){
+  var g=ctx("curve");if(!g)return;var W=520,H=340,pad=44;
+  if(!state.curve)state.curve=growthCurve(1.6,41);
+  g.clearRect(0,0,W,H);axes(g,W,H,pad);
+  var x=function(k){return pad+(W-pad-10)*k/1.6;},y=function(v){return H-pad-(H-pad-10)*v/0.22;};
+  g.strokeStyle="#ff6b81";g.setLineDash([5,4]);g.beginPath();g.moveTo(x(1/state.a),10);g.lineTo(x(1/state.a),H-pad);g.stroke();g.setLineDash([]);
+  g.strokeStyle="#4cc9f0";g.lineWidth=2.5;g.beginPath();
+  state.curve.forEach(function(p,i){var px=x(p.k/state.a),py=y(p.growth/state.a);i?g.lineTo(px,py):g.moveTo(px,py);});
+  g.stroke();
+  g.fillStyle="#ffb454";g.beginPath();g.arc(x(state.k),y(state.mode.growth),6,0,7);g.fill();
+  g.fillStyle="#9db0d0";g.font="13px sans-serif";
+  g.fillText("k",W-24,H-14);g.fillText("k·c_i",8,22);g.fillText("ka=1",x(1/state.a)+4,24);
+  g.fillText("0",pad-4,H-pad+16);g.fillText("1.6",W-36,H-pad+16);g.fillText("0.22",6,y(0.22)+4);
+}
+function drawEigen(){
+  var g=ctx("eigen");if(!g||!state.eig)return;var W=520,H=340,pad=40,e=state.eig;
+  g.clearRect(0,0,W,H);axes(g,W,H,pad);
+  var x=function(v){return pad+(W-pad-10)*(v+4)/8;},y=function(v){return H/2-(H/2-16)*v/1.15;};
+  g.strokeStyle="#26375a";g.beginPath();g.moveTo(pad,y(0));g.lineTo(W-10,y(0));g.stroke();
+  function plot(vals,color){g.strokeStyle=color;g.lineWidth=2.5;g.beginPath();
+    for(var i=0;i<e.y.length;i++){var yy=e.y[i]*state.a;if(yy<-4||yy>4)continue;var px=x(yy),py=y(vals[i]);(i===0||e.y[i-1]*state.a<-4)?g.moveTo(px,py):g.lineTo(px,py);}g.stroke();}
+  var us=e.y.map(function(yy){return Math.tanh(yy);});
+  plot(us,"#8a97ad");plot(e.re,"#ffb454");plot(e.abs,"#4cc9f0");
+  g.fillStyle="#9db0d0";g.font="13px sans-serif";g.fillText("y",W-24,H/2-6);g.fillText("|φ|",pad+4,24);
+}
+/* tracer particles for roll-up illustration */
+var tracers=[];
+function seedTracers(){tracers=[];for(var i=0;i<900;i++){var y=-2.6+5.2*(i%45)/44;tracers.push({x:-6+12*Math.random(),y:y,y0:y});}}
+seedTracers();
+function phiAt(y){ /* interpolate |phi| envelope, y in scaled units */
+  var e=state.eig;if(!e)return Math.exp(-Math.abs(y));
+  var yy=y/state.a,y0=e.y[0],y1=e.y[e.y.length-1];
+  if(yy<=y0||yy>=y1)return 0;
+  var idx=(yy-y0)/(y1-y0)*(e.y.length-1),i=Math.floor(idx),f=idx-i;
+  if(i>=e.abs.length-1)return e.abs[e.abs.length-1];
+  return e.abs[i]*(1-f)+e.abs[i+1]*f;
+}
+function drawFlow(){
+  var g=ctx("flow");if(!g)return;var W=720,H=420;
+  g.clearRect(0,0,W,H);
+  var X=function(x){return (x+6)/12*W;},Y=function(y){return H/2-y/3.1*(H/2-8);};
+  var amp=state.amp*Math.exp(state.mode.growth*state.t);
+  amp=0.85*Math.tanh(amp/0.85); /* saturation cap: 示意 */
+  tracers.forEach(function(p){
+    var env=phiAt(p.y);
+    var u=baseFlow(p.y,state.a)+amp*env*Math.cos(state.k*p.x)*0.6;
+    var v=amp*env*Math.sin(state.k*p.x)*state.k*1.6;
+    if(state.playing){p.x+=u*0.016*state.speed;p.y+=v*0.016*state.speed;
+      if(p.x>6)p.x=-6;if(p.x<-6)p.x=6;p.y=Math.max(-3,Math.min(3,p.y));}
+    g.fillStyle=p.y0>0.15?"rgba(76,201,240,.85)":(p.y0<-0.15?"rgba(255,180,84,.85)":"rgba(232,238,251,.9)");
+    g.fillRect(X(p.x),Y(p.y),2.4,2.4);
+  });
+  g.strokeStyle="rgba(157,176,208,.5)";g.setLineDash([4,4]);g.beginPath();g.moveTo(0,Y(0));g.lineTo(W,Y(0));g.stroke();g.setLineDash([]);
+  g.fillStyle="#9db0d0";g.font="13px sans-serif";
+  g.fillText("U→ +1（上層）",10,20);g.fillText("U→ −1（下層）",10,H-10);
+  g.fillText("t="+state.t.toFixed(1)+"  A(t)≈"+amp.toFixed(3)+"（飽和封頂，示意）",W-250,20);
+}
+function bind(){
+  ["k","a","amp","speed"].forEach(function(id){
+    $(id).addEventListener("input",function(ev){state[id]=parseFloat(ev.target.value);
+      if(id==="k"||id==="a"){state.t=0;seedTracers();}recompute();});
+  });
+  $("play").addEventListener("click",function(){state.playing=!state.playing;this.textContent=state.playing?"⏸ 暫停":"▶ 播放";});
+  $("reset").addEventListener("click",function(){state.t=0;seedTracers();});
+  var btns=document.querySelectorAll("#presets button");
+  btns.forEach(function(b){b.addEventListener("click",function(){
+    state.k=parseFloat(b.getAttribute("data-k"));$("k").value=state.k;state.t=0;seedTracers();recompute();});});
+}
+bind();recompute();drawFlow();
+var last=(typeof performance!=="undefined"?performance.now():0);
+function frame(now){
+  var dt=Math.min(0.05,(now-last)/1000||0.016);last=now;
+  if(state.playing)state.t+=dt*state.speed;
+  drawFlow();
+  if(typeof requestAnimationFrame!=="undefined")requestAnimationFrame(frame);
+}
+if(typeof requestAnimationFrame!=="undefined")requestAnimationFrame(frame);
+
+window.__app={solveMode:solveMode,shootMismatch:shootMismatch,eigenfunction:eigenfunction,
+  growthCurve:growthCurve,baseFlow:baseFlow,baseFlowPP:baseFlowPP,state:state,recompute:recompute};
+</script>
+</body>
+</html>
